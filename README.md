@@ -70,7 +70,26 @@ This repository also includes a full **Cloudflare Workers** entrypoint (`src/wor
    - In the Cloudflare Dashboard, go to **Workers & Pages** → **Create** → **Import a repository**.
    - Select `pollote/stremio-nuvio-rss-addon`.
    - Deploy command: `npx wrangler deploy`.
-   - You will get an `https://stremio-nuvio-rss-addon.<your-subdomain>.workers.dev` URL ready for **Stremio** and **Nuvio**.
+   - You will get an `https://stremio-nuvio-rss-addon.<your-subdomain>.workers.dev` URL, plus your custom subdomain (`https://rss.calcarte.com`) if configured below.
+
+#### Adding a Custom Subdomain on `calcarte.com` (e.g. `rss.calcarte.com`)
+
+`wrangler.toml` is pre-configured with:
+```toml
+routes = [
+  { pattern = "rss.calcarte.com", custom_domain = true }
+]
+```
+When `calcarte.com` is in the same Cloudflare account, `npx wrangler deploy` automatically creates the DNS record and SSL certificate for `https://rss.calcarte.com`.
+
+You can also add or change the subdomain anytime in the **Cloudflare Dashboard**:
+1. Go to **Workers & Pages** → **`stremio-nuvio-rss-addon`** → **Settings** → **Domains & Routes**.
+2. Click **Add** → **Custom Domain**.
+3. Enter your subdomain (e.g. `rss.calcarte.com` or `stremio.calcarte.com`) and click **Add domain**.
+4. Cloudflare automatically provisions the proxied DNS record and TLS certificate (usually active within 1–2 minutes).
+5. Open `https://rss.calcarte.com/configure` to add your RSS feeds and install the addon in **Stremio** or **Nuvio**.
+
+*(If you also want to point a subdomain to a **Docker** server instead of Cloudflare Workers, go to **DNS → Records** in Cloudflare for `calcarte.com`, add an **A** record for `rss` pointing to your server IP, and keep Proxy status **Proxied** with SSL/TLS mode set to **Full**.)*
 
 > **Free-tier notes:** Cloudflare Workers Free has a 10 ms CPU limit per request and 50 `fetch()` subrequests per invocation. Most setups (1–5 RSS feeds) run well within this, and Edge Cache (`caches.default`) avoids re-parsing feeds on every request. If any RSS site blocks Cloudflare Worker IPs, use one of the Docker hosting options above.
 

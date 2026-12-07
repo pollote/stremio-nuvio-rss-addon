@@ -2,6 +2,10 @@ name = "stremio-nuvio-rss-addon"
 main = "src/worker.js"
 compatibility_date = "2024-12-01"
 
+routes = [
+  { pattern = "rss.calcarte.com", custom_domain = true }
+]
+
 [[rules]]
 type = "Text"
 globs = ["**/*.html"]
