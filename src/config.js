@@ -66,10 +66,26 @@ function normalizeConfig(input) {
   };
 }
 
+function base64UrlEncode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlDecode(b64u) {
+  let b64 = b64u.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
 function encodeConfig(config) {
   const normalized = normalizeConfig(config);
   const json = JSON.stringify(normalized);
-  return Buffer.from(json, 'utf8').toString('base64url');
+  return base64UrlEncode(json);
 }
 
 function decodeConfig(encoded) {
@@ -77,7 +93,7 @@ function decodeConfig(encoded) {
     return normalizeConfig(DEFAULT_CONFIG);
   }
   try {
-    const json = Buffer.from(encoded, 'base64url').toString('utf8');
+    const json = base64UrlDecode(encoded);
     const parsed = JSON.parse(json);
     return normalizeConfig(parsed);
   } catch {

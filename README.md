@@ -54,6 +54,26 @@ Because the repo contains a `Dockerfile` and exposes `PORT` (default `7000`) wit
 
 > **Important for Stremio Web & Nuvio:** Mobile/web clients (like Stremio Web and Nuvio) usually require an **HTTPS** URL if hosted remotely, or `http://127.0.0.1:7000` / your LAN IP if running locally on the same network.
 
+### Option 4: Deploy on Cloudflare Workers (Free Tier)
+
+This repository also includes a full **Cloudflare Workers** entrypoint (`src/worker.js` + `wrangler.toml`) using `fast-xml-parser` and Cloudflare's Edge Cache API (`caches.default`), with all features preserved (configure UI, multi-feed support, catalogs, Cinemeta matching, magnet/direct streams, and `/api/test-feed`):
+
+1. **Via CLI (`wrangler`)**:
+   ```bash
+   git clone https://github.com/pollote/stremio-nuvio-rss-addon.git
+   cd stremio-nuvio-rss-addon
+   npm install
+   npx wrangler login
+   npx wrangler deploy
+   ```
+2. **Via Cloudflare Dashboard (GitHub Auto-Deploy)**:
+   - In the Cloudflare Dashboard, go to **Workers & Pages** → **Create** → **Import a repository**.
+   - Select `pollote/stremio-nuvio-rss-addon`.
+   - Deploy command: `npx wrangler deploy`.
+   - You will get an `https://stremio-nuvio-rss-addon.<your-subdomain>.workers.dev` URL ready for **Stremio** and **Nuvio**.
+
+> **Free-tier notes:** Cloudflare Workers Free has a 10 ms CPU limit per request and 50 `fetch()` subrequests per invocation. Most setups (1–5 RSS feeds) run well within this, and Edge Cache (`caches.default`) avoids re-parsing feeds on every request. If any RSS site blocks Cloudflare Worker IPs, use one of the Docker hosting options above.
+
 ---
 
 ## How to Configure & Install in Stremio or Nuvio
