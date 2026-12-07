@@ -1,0 +1,9 @@
+services:
+  rss-addon:
+    build: .
+    container_name: stremio-nuvio-rss-addon
+    ports:
+      - "7000:7000"
+    environment:
+      - PORT=7000
+    restart: unless-stopped

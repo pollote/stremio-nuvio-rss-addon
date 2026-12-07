@@ -1,0 +1,25 @@
+{
+  "name": "stremio-nuvio-rss-addon",
+  "version": "1.0.0",
+  "description": "Configurable RSS feed addon for Stremio and Nuvio that aggregates movie and series sources from user-provided RSS feeds.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "stremio",
+    "nuvio",
+    "addon",
+    "rss",
+    "streaming"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "node-cache": "^5.1.2",
+    "rss-parser": "^3.13.0"
+  }
+}

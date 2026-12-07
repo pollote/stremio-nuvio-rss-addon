@@ -1,0 +1,269 @@
+const { fetchAllFeeds } = require('./rssService');
+const { fetchCinemeta } = require('./cinemeta');
+const { normalizeTitle } = require('./titleParser');
+
+const PAGE_SIZE = 50;
+
+function getManifest(config) {
+  const feedCount = Array.isArray(config.feeds) ? config.feeds.length : 0;
+  const movieFeeds = (config.feeds || [])
+    .filter((f) => f.type === 'movie' || f.type === 'both')
+    .map((f) => f.name);
+  const seriesFeeds = (config.feeds || [])
+    .filter((f) => f.type === 'series' || f.type === 'both')
+    .map((f) => f.name);
+
+  const catalogs = [];
+  if (movieFeeds.length > 0) {
+    catalogs.push({
+      type: 'movie',
+      id: 'rss-movies',
+      name: 'RSS Movies',
+      extra: [
+        { name: 'search', isRequired: false },
+        { name: 'genre', isRequired: false, options: [...new Set(movieFeeds)] },
+        { name: 'skip', isRequired: false },
+      ],
+    });
+  }
+  if (seriesFeeds.length > 0) {
+    catalogs.push({
+      type: 'series',
+      id: 'rss-series',
+      name: 'RSS Series',
+      extra: [
+        { name: 'search', isRequired: false },
+        { name: 'genre', isRequired: false, options: [...new Set(seriesFeeds)] },
+        { name: 'skip', isRequired: false },
+      ],
+    });
+  }
+
+  return {
+    id: 'community.rss.sources',
+    version: '1.0.0',
+    name: feedCount > 0 ? `RSS Feeds (${feedCount})` : 'RSS Feeds Addon',
+    description:
+      'Aggregates movie and TV series sources from user-configured RSS feeds for Stremio and Nuvio.',
+    resources: ['catalog', 'meta', 'stream'],
+    types: ['movie', 'series'],
+    idPrefixes: ['tt', 'rss:'],
+    catalogs,
+    behaviorHints: {
+      configurable: true,
+      configurationRequired: feedCount === 0,
+    },
+  };
+}
+
+function itemMatchesType(item, type) {
+  if (item.feedType === 'movie') return type === 'movie';
+  if (item.feedType === 'series') return type === 'series';
+  return item.inferredType === type;
+}
+
+async function getCatalog(config, { type, id, extra = {} }, deps = {}) {
+  const loadFeeds = deps.fetchAllFeeds || fetchAllFeeds;
+  if (!config.feeds || config.feeds.length === 0) {
+    return { metas: [] };
+  }
+  if (id !== 'rss-movies' && id !== 'rss-series') {
+    return { metas: [] };
+  }
+
+  const allItems = await loadFeeds(config.feeds, config.cacheTtlMinutes);
+  let filtered = allItems.filter((item) => itemMatchesType(item, type));
+
+  if (extra.genre) {
+    const targetFeed = extra.genre.toLowerCase();
+    filtered = filtered.filter((item) => item.feedName.toLowerCase() === targetFeed);
+  }
+
+  if (extra.search) {
+    const q = normalizeTitle(extra.search);
+    if (q) {
+      filtered = filtered.filter(
+        (item) =>
+          item.normalizedTitle.includes(q) ||
+          normalizeTitle(item.rawTitle).includes(q)
+      );
+    }
+  }
+
+  const skip = Math.max(0, Number(extra.skip) || 0);
+  const page = filtered.slice(skip, skip + PAGE_SIZE);
+
+  const metas = page.map((item) => ({
+    id: item.imdbId || item.id,
+    type,
+    name: item.cleanTitle,
+    poster: item.poster || undefined,
+    posterShape: 'poster',
+    releaseInfo: item.year ? String(item.year) : undefined,
+    description: item.description || item.rawTitle,
+  }));
+
+  return { metas };
+}
+
+async function getMeta(config, { type, id }, deps = {}) {
+  const loadFeeds = deps.fetchAllFeeds || fetchAllFeeds;
+  if (!id || !id.startsWith('rss:')) {
+    return { meta: null };
+  }
+
+  const allItems = await loadFeeds(config.feeds, config.cacheTtlMinutes);
+  const item = allItems.find((entry) => entry.id === id);
+  if (!item) {
+    return { meta: null };
+  }
+
+  const meta = {
+    id: item.id,
+    type: type || item.inferredType,
+    name: item.cleanTitle,
+    poster: item.poster || undefined,
+    posterShape: 'poster',
+    releaseInfo: item.year ? String(item.year) : undefined,
+    description: item.description || item.rawTitle,
+  };
+
+  if (meta.type === 'series') {
+    meta.videos = [
+      {
+        id: item.id,
+        title: item.rawTitle,
+        season: item.season || 1,
+        episode: item.episode || 1,
+        released: item.pubDate || new Date().toISOString(),
+      },
+    ];
+  }
+
+  return { meta };
+}
+
+function parseStremioId(id) {
+  if (!id || typeof id !== 'string') return { imdbId: null, season: null, episode: null };
+  if (id.startsWith('rss:')) {
+    return { rssId: id, imdbId: null, season: null, episode: null };
+  }
+  const parts = id.split(':');
+  const imdbId = parts[0].startsWith('tt') ? parts[0].toLowerCase() : null;
+  const season = parts.length >= 2 && /^\d+$/.test(parts[1]) ? Number(parts[1]) : null;
+  const episode = parts.length >= 3 && /^\d+$/.test(parts[2]) ? Number(parts[2]) : null;
+  return { rssId: null, imdbId, season, episode };
+}
+
+function titlesMatch(item, targetMeta) {
+  if (item.imdbId && targetMeta.imdbId && item.imdbId === targetMeta.imdbId) {
+    return true;
+  }
+  if (!item.normalizedTitle || !targetMeta.normalizedName) {
+    return false;
+  }
+  if (item.normalizedTitle !== targetMeta.normalizedName) {
+    return false;
+  }
+  if (
+    targetMeta.type === 'movie' &&
+    item.year &&
+    targetMeta.year &&
+    Math.abs(item.year - targetMeta.year) > 1
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function formatStreamsForItem(item, includeExternalFallback) {
+  const tagLine = item.tags.length > 0 ? ` [${item.tags.join(' ')}]` : '';
+  const nameHeader = `RSS | ${item.feedName}`;
+  const titleLine = `${item.rawTitle}${tagLine}`;
+  const streams = [];
+
+  for (const src of item.sources) {
+    if (src.kind === 'torrent') {
+      streams.push({
+        name: nameHeader,
+        title: `${titleLine}\n🧲 Torrent`,
+        infoHash: src.infoHash,
+        sources: src.sources && src.sources.length > 0 ? src.sources : undefined,
+        behaviorHints: {
+          bingeGroup: `rss-${item.feedName}`,
+        },
+      });
+    } else if (src.kind === 'http') {
+      streams.push({
+        name: nameHeader,
+        title: `${titleLine}\n▶ Direct Stream`,
+        url: src.url,
+        behaviorHints: {
+          bingeGroup: `rss-${item.feedName}`,
+        },
+      });
+    }
+  }
+
+  if (streams.length === 0 && includeExternalFallback && item.link) {
+    streams.push({
+      name: `${nameHeader} (Web)`,
+      title: `${titleLine}\n🔗 Open Release Page`,
+      externalUrl: item.link,
+    });
+  }
+
+  return streams;
+}
+
+async function getStreams(config, { type, id }, deps = {}) {
+  const loadFeeds = deps.fetchAllFeeds || fetchAllFeeds;
+  const resolveCinemeta = deps.fetchCinemeta || fetchCinemeta;
+
+  if (!config.feeds || config.feeds.length === 0) {
+    return { streams: [] };
+  }
+
+  const parsedId = parseStremioId(id);
+  const allItems = await loadFeeds(config.feeds, config.cacheTtlMinutes);
+
+  let matchedItems = [];
+
+  if (parsedId.rssId) {
+    matchedItems = allItems.filter((item) => item.id === parsedId.rssId);
+  } else if (parsedId.imdbId) {
+    const targetMeta = await resolveCinemeta(type, parsedId.imdbId);
+    matchedItems = allItems.filter((item) => {
+      if (!itemMatchesType(item, type)) return false;
+
+      if (type === 'series' && parsedId.season !== null && parsedId.episode !== null) {
+        const episodeMatches =
+          (item.season === parsedId.season && item.episode === parsedId.episode) ||
+          (item.season === parsedId.season && item.episode === null);
+        if (!episodeMatches) return false;
+      }
+
+      if (targetMeta) {
+        return titlesMatch(item, targetMeta);
+      }
+      return item.imdbId === parsedId.imdbId;
+    });
+  }
+
+  const streams = [];
+  for (const item of matchedItems) {
+    streams.push(...formatStreamsForItem(item, config.includeExternalFallback));
+  }
+
+  return { streams };
+}
+
+module.exports = {
+  getManifest,
+  getCatalog,
+  getMeta,
+  getStreams,
+  parseStremioId,
+  titlesMatch,
+  formatStreamsForItem,
+};
