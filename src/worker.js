@@ -1,4 +1,5 @@
 import configureHtml from '../public/configure.html';
+import pkg from '../package.json';
 import { decodeConfig, normalizeFeed } from './config.js';
 import { fetchFeedUncached } from './rssCore.js';
 import { fetchCinemetaUncached } from './cinemetaCore.js';
@@ -107,7 +108,7 @@ export default {
     }
 
     if (pathname === '/health' && request.method === 'GET') {
-      return jsonResponse({ ok: true, runtime: 'cloudflare-worker' });
+      return jsonResponse({ ok: true, runtime: 'cloudflare-worker', version: pkg.version });
     }
 
     if (pathname === '/api/test-feed' && request.method === 'POST') {

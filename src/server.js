@@ -4,6 +4,7 @@ const cors = require('cors');
 const { decodeConfig, normalizeFeed } = require('./config');
 const { fetchFeed } = require('./rssService');
 const { getManifest, getCatalog, getMeta, getStreams } = require('./addon');
+const { version: ADDON_VERSION } = require('../package.json');
 
 function parseExtra(extraStr) {
   if (!extraStr || typeof extraStr !== 'string') return {};
@@ -112,7 +113,7 @@ function createApp(deps = {}) {
   });
 
   app.get('/health', (req, res) => {
-    res.json({ ok: true });
+    res.json({ ok: true, version: ADDON_VERSION });
   });
 
   return app;

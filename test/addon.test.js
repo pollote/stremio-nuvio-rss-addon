@@ -185,7 +185,8 @@ test('HTTP server serves manifest, catalog, stream, and configure routes', async
     const manifestRes = await fetch(`${baseUrl}/${encoded}/manifest.json`);
     assert.equal(manifestRes.status, 200);
     const manifest = await manifestRes.json();
-    assert.equal(manifest.name, 'RSS Feeds (1)');
+    assert.ok(manifest.name.startsWith('RSS Feeds (1)'));
+    assert.equal(manifest.version, '1.1.0');
 
     const streamRes = await fetch(`${baseUrl}/${encoded}/stream/movie/tt0133093.json`);
     assert.equal(streamRes.status, 200);

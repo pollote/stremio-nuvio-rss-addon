@@ -1,4 +1,5 @@
 const { normalizeTitle } = require('./titleParser');
+const { version: ADDON_VERSION } = require('../package.json');
 
 const PAGE_SIZE = 50;
 
@@ -64,8 +65,11 @@ function getManifest(config) {
 
   return {
     id: 'community.rss.sources',
-    version: '1.0.0',
-    name: feedCount > 0 ? `RSS Feeds (${feedCount})` : 'RSS Feeds Addon',
+    version: ADDON_VERSION,
+    name:
+      feedCount > 0
+        ? `RSS Feeds (${feedCount}) v${ADDON_VERSION}`
+        : `RSS Feeds Addon v${ADDON_VERSION}`,
     description:
       'Aggregates movie and TV series sources from user-configured RSS feeds for Stremio and Nuvio.',
     resources: [

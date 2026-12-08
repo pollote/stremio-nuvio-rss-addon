@@ -210,7 +210,7 @@
 <body>
   <div class="container">
     <header>
-      <h1>RSS Feeds Addon</h1>
+      <h1>RSS Feeds Addon <span id="addonVersion" class="badge" style="vertical-align: middle;">v1.1.0</span></h1>
       <p>Add your RSS feeds below to generate a Stremio &amp; Nuvio compatible addon URL.</p>
     </header>
 
@@ -519,6 +519,15 @@
         status.className = 'status ok';
       }
     });
+
+    fetch('/health')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.version) {
+          document.getElementById('addonVersion').textContent = `v${d.version}`;
+        }
+      })
+      .catch(() => {});
 
     loadInitialConfig();
     renderFeeds();
