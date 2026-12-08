@@ -43,7 +43,11 @@ function getManifest(config) {
     name: feedCount > 0 ? `RSS Feeds (${feedCount})` : 'RSS Feeds Addon',
     description:
       'Aggregates movie and TV series sources from user-configured RSS feeds for Stremio and Nuvio.',
-    resources: ['catalog', 'meta', 'stream'],
+    resources: [
+      'catalog',
+      { name: 'meta', types: ['movie', 'series'], idPrefixes: ['rss:'] },
+      { name: 'stream', types: ['movie', 'series'], idPrefixes: ['tt', 'rss:'] },
+    ],
     types: ['movie', 'series'],
     idPrefixes: ['tt', 'rss:'],
     catalogs,
@@ -90,6 +94,16 @@ async function getCatalog(config, { type, id, extra = {} }, deps = {}) {
     }
   }
 
+  if (type === 'series') {
+    const seenSeries = new Set();
+    filtered = filtered.filter((item) => {
+      const key = item.imdbId || item.normalizedTitle || item.id;
+      if (seenSeries.has(key)) return false;
+      seenSeries.add(key);
+      return true;
+    });
+  }
+
   const skip = Math.max(0, Number(extra.skip) || 0);
   const page = filtered.slice(skip, skip + PAGE_SIZE);
 
@@ -110,7 +124,18 @@ async function getMeta(config, { type, id }, deps = {}) {
   const loadFeeds = deps.fetchAllFeeds;
   if (!loadFeeds) throw new Error('fetchAllFeeds dependency is required');
 
-  if (!id || !id.startsWith('rss:')) {
+  if (!id) {
+    return { meta: null };
+  }
+
+  // Fallback: if a client asks this addon for a tt... meta, proxy Cinemeta full meta
+  if (id.startsWith('tt')) {
+    const fetchFull = deps.fetchCinemetaFull || require('./cinemetaCore').fetchCinemetaFull;
+    const remoteMeta = await fetchFull(type, id);
+    return { meta: remoteMeta || null };
+  }
+
+  if (!id.startsWith('rss:')) {
     return { meta: null };
   }
 
@@ -120,9 +145,10 @@ async function getMeta(config, { type, id }, deps = {}) {
     return { meta: null };
   }
 
+  const metaType = type || item.inferredType;
   const meta = {
     id: item.id,
-    type: type || item.inferredType,
+    type: metaType,
     name: item.cleanTitle,
     poster: item.poster || undefined,
     posterShape: 'poster',
@@ -130,16 +156,30 @@ async function getMeta(config, { type, id }, deps = {}) {
     description: item.description || item.rawTitle,
   };
 
-  if (meta.type === 'series') {
-    meta.videos = [
-      {
-        id: item.id,
-        title: item.rawTitle,
-        season: item.season || 1,
-        episode: item.episode || 1,
-        released: item.pubDate || new Date().toISOString(),
-      },
-    ];
+  if (metaType === 'series') {
+    const relatedEpisodes = allItems.filter(
+      (entry) =>
+        itemMatchesType(entry, 'series') &&
+        ((item.normalizedTitle && entry.normalizedTitle === item.normalizedTitle) ||
+          entry.id === item.id)
+    );
+
+    const seenEp = new Set();
+    meta.videos = relatedEpisodes
+      .map((ep, idx) => ({
+        id: ep.id,
+        title: ep.rawTitle,
+        season: ep.season || 1,
+        episode: ep.episode || idx + 1,
+        released: ep.pubDate || new Date().toISOString(),
+      }))
+      .sort((a, b) => a.season - b.season || a.episode - b.episode)
+      .filter((v) => {
+        const key = `${v.season}:${v.episode}:${v.id}`;
+        if (seenEp.has(key)) return false;
+        seenEp.add(key);
+        return true;
+      });
   }
 
   return { meta };

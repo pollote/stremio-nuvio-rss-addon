@@ -201,3 +201,57 @@ test('HTTP server serves manifest, catalog, stream, and configure routes', async
     server.close();
   }
 });
+
+test('series catalog deduplication, multi-episode meta.videos, and tt meta fallback', async () => {
+  const seriesRss = `<?xml version="1.0" encoding="UTF-8" ?>
+  <rss version="2.0">
+    <channel>
+      <title>Series Feed</title>
+      <item>
+        <title>My.Show.S01E01.1080p.WEB-DL</title>
+        <guid>ep1</guid>
+        <enclosure url="https://cdn.example.com/ep1.mp4" type="video/mp4" />
+      </item>
+      <item>
+        <title>My.Show.S01E02.1080p.WEB-DL</title>
+        <guid>ep2</guid>
+        <enclosure url="https://cdn.example.com/ep2.mp4" type="video/mp4" />
+      </item>
+    </channel>
+  </rss>`;
+
+  const feed = await parseFeedXml(seriesRss, {
+    name: 'Series Feed',
+    url: 'https://example.com/series.xml',
+    type: 'series',
+  });
+
+  const config = {
+    feeds: [{ name: 'Series Feed', url: 'https://example.com/series.xml', type: 'series' }],
+    cacheTtlMinutes: 15,
+    includeExternalFallback: true,
+  };
+
+  const manifest = getManifest(config);
+  const metaResource = manifest.resources.find((r) => typeof r === 'object' && r.name === 'meta');
+  const streamResource = manifest.resources.find((r) => typeof r === 'object' && r.name === 'stream');
+  assert.deepEqual(metaResource.idPrefixes, ['rss:']);
+  assert.deepEqual(streamResource.idPrefixes, ['tt', 'rss:']);
+
+  const deps = {
+    fetchAllFeeds: async () => feed.items,
+    fetchCinemetaFull: async (type, id) => ({ id, type, name: 'Proxied Show', videos: [{ id: `${id}:1:1`, season: 1, episode: 1 }] }),
+  };
+
+  const cat = await getCatalog(config, { type: 'series', id: 'rss-series', extra: {} }, deps);
+  assert.equal(cat.metas.length, 1);
+
+  const metaRes = await getMeta(config, { type: 'series', id: cat.metas[0].id }, deps);
+  assert.equal(metaRes.meta.videos.length, 2);
+  assert.equal(metaRes.meta.videos[0].episode, 1);
+  assert.equal(metaRes.meta.videos[1].episode, 2);
+
+  const ttMetaRes = await getMeta(config, { type: 'series', id: 'tt1234567' }, deps);
+  assert.equal(ttMetaRes.meta.name, 'Proxied Show');
+  assert.equal(ttMetaRes.meta.videos.length, 1);
+});

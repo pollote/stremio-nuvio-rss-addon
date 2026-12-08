@@ -1,6 +1,6 @@
 const { normalizeTitle } = require('./titleParser');
 
-async function fetchCinemetaUncached(type, imdbId) {
+async function fetchCinemetaFull(type, imdbId) {
   if (!imdbId || !imdbId.startsWith('tt')) return null;
 
   const controller = new AbortController();
@@ -11,17 +11,7 @@ async function fetchCinemetaUncached(type, imdbId) {
     const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) return null;
     const data = await res.json();
-    const meta = data && data.meta;
-    if (!meta || !meta.name) return null;
-
-    const yearMatch = String(meta.releaseInfo || meta.year || '').match(/\b(19\d{2}|20[0-3]\d)\b/);
-    return {
-      imdbId,
-      name: meta.name,
-      normalizedName: normalizeTitle(meta.name),
-      year: yearMatch ? Number(yearMatch[1]) : null,
-      type,
-    };
+    return data && data.meta ? data.meta : null;
   } catch {
     return null;
   } finally {
@@ -29,6 +19,21 @@ async function fetchCinemetaUncached(type, imdbId) {
   }
 }
 
+async function fetchCinemetaUncached(type, imdbId) {
+  const meta = await fetchCinemetaFull(type, imdbId);
+  if (!meta || !meta.name) return null;
+
+  const yearMatch = String(meta.releaseInfo || meta.year || '').match(/\b(19\d{2}|20[0-3]\d)\b/);
+  return {
+    imdbId,
+    name: meta.name,
+    normalizedName: normalizeTitle(meta.name),
+    year: yearMatch ? Number(yearMatch[1]) : null,
+    type,
+  };
+}
+
 module.exports = {
+  fetchCinemetaFull,
   fetchCinemetaUncached,
 };

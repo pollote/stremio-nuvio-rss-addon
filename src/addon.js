@@ -6,6 +6,7 @@ function withDefaultDeps(deps = {}) {
   return {
     fetchAllFeeds: deps.fetchAllFeeds || fetchAllFeeds,
     fetchCinemeta: deps.fetchCinemeta || fetchCinemeta,
+    fetchCinemetaFull: deps.fetchCinemetaFull,
   };
 }
 
