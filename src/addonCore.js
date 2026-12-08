@@ -3,20 +3,45 @@ const { normalizeTitle } = require('./titleParser');
 const PAGE_SIZE = 50;
 
 function getManifest(config) {
-  const feedCount = Array.isArray(config.feeds) ? config.feeds.length : 0;
-  const movieFeeds = (config.feeds || [])
+  const feeds = Array.isArray(config.feeds) ? config.feeds : [];
+  const feedCount = feeds.length;
+
+  const catalogs = [];
+  feeds.forEach((feed, idx) => {
+    const extra = [
+      { name: 'search', isRequired: false },
+      { name: 'skip', isRequired: false },
+    ];
+    if (feed.type === 'movie' || feed.type === 'both') {
+      catalogs.push({
+        type: 'movie',
+        id: `rss-feed-${idx}`,
+        name: feed.type === 'both' ? `${feed.name} (Movies)` : feed.name,
+        extra,
+      });
+    }
+    if (feed.type === 'series' || feed.type === 'both') {
+      catalogs.push({
+        type: 'series',
+        id: `rss-feed-${idx}`,
+        name: feed.type === 'both' ? `${feed.name} (Series)` : feed.name,
+        extra,
+      });
+    }
+  });
+
+  const movieFeeds = feeds
     .filter((f) => f.type === 'movie' || f.type === 'both')
     .map((f) => f.name);
-  const seriesFeeds = (config.feeds || [])
+  const seriesFeeds = feeds
     .filter((f) => f.type === 'series' || f.type === 'both')
     .map((f) => f.name);
 
-  const catalogs = [];
-  if (movieFeeds.length > 0) {
+  if (movieFeeds.length > 1) {
     catalogs.push({
       type: 'movie',
       id: 'rss-movies',
-      name: 'RSS Movies',
+      name: 'All RSS Movies',
       extra: [
         { name: 'search', isRequired: false },
         { name: 'genre', isRequired: false, options: [...new Set(movieFeeds)] },
@@ -24,11 +49,11 @@ function getManifest(config) {
       ],
     });
   }
-  if (seriesFeeds.length > 0) {
+  if (seriesFeeds.length > 1) {
     catalogs.push({
       type: 'series',
       id: 'rss-series',
-      name: 'RSS Series',
+      name: 'All RSS Series',
       extra: [
         { name: 'search', isRequired: false },
         { name: 'genre', isRequired: false, options: [...new Set(seriesFeeds)] },
@@ -71,11 +96,18 @@ async function getCatalog(config, { type, id, extra = {} }, deps = {}) {
   if (!config.feeds || config.feeds.length === 0) {
     return { metas: [] };
   }
-  if (id !== 'rss-movies' && id !== 'rss-series') {
+
+  let targetFeeds = config.feeds;
+  const feedMatch = id && id.match(/^rss-feed-(\d+)$/);
+  if (feedMatch) {
+    const idx = Number(feedMatch[1]);
+    if (!config.feeds[idx]) return { metas: [] };
+    targetFeeds = [config.feeds[idx]];
+  } else if (id !== 'rss-movies' && id !== 'rss-series') {
     return { metas: [] };
   }
 
-  const allItems = await loadFeeds(config.feeds, config.cacheTtlMinutes);
+  const allItems = await loadFeeds(targetFeeds, config.cacheTtlMinutes);
   let filtered = allItems.filter((item) => itemMatchesType(item, type));
 
   if (extra.genre) {

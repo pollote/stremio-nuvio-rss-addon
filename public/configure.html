@@ -299,6 +299,7 @@
 
     function loadInitialConfig() {
       const parts = window.location.pathname.split('/').filter(Boolean);
+      let loadedFromUrl = false;
       if (parts.length >= 2 && parts[1] === 'configure') {
         try {
           const parsed = JSON.parse(base64UrlDecode(parts[0]));
@@ -307,12 +308,37 @@
           if (typeof parsed.includeExternalFallback === 'boolean') {
             state.includeExternalFallback = parsed.includeExternalFallback;
           }
+          loadedFromUrl = true;
         } catch {
           // ignore invalid URL config
         }
       }
+      if (!loadedFromUrl) {
+        try {
+          const saved = JSON.parse(localStorage.getItem('rss_addon_config') || 'null');
+          if (saved && Array.isArray(saved.feeds)) state.feeds = saved.feeds;
+          if (saved && saved.cacheTtlMinutes) state.cacheTtlMinutes = saved.cacheTtlMinutes;
+          if (saved && typeof saved.includeExternalFallback === 'boolean') {
+            state.includeExternalFallback = saved.includeExternalFallback;
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
       document.getElementById('cacheTtl').value = state.cacheTtlMinutes;
       document.getElementById('externalFallback').checked = state.includeExternalFallback;
+    }
+
+    function saveLocalConfig() {
+      try {
+        localStorage.setItem('rss_addon_config', JSON.stringify({
+          feeds: state.feeds,
+          cacheTtlMinutes: Number(document.getElementById('cacheTtl').value) || 15,
+          includeExternalFallback: document.getElementById('externalFallback').checked,
+        }));
+      } catch {
+        // ignore storage errors
+      }
     }
 
     function getEncodedConfig() {
@@ -324,6 +350,7 @@
     }
 
     function updateInstallLinks() {
+      saveLocalConfig();
       const encoded = getEncodedConfig();
       const manifestUrl = `${window.location.origin}/${encoded}/manifest.json`;
       const stremioUrl = `stremio://${window.location.host}/${encoded}/manifest.json`;
@@ -458,14 +485,44 @@
     document.getElementById('cacheTtl').addEventListener('input', updateInstallLinks);
     document.getElementById('externalFallback').addEventListener('change', updateInstallLinks);
 
+    function fallbackCopyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
     document.getElementById('copyBtn').addEventListener('click', async () => {
       const url = document.getElementById('manifestUrlBox').textContent;
       const status = document.getElementById('copyStatus');
-      try {
-        await navigator.clipboard.writeText(url);
+      let copied = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(url);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+      if (!copied) {
+        copied = fallbackCopyText(url);
+      }
+      if (copied) {
         status.textContent = 'Manifest URL copied to clipboard!';
         status.className = 'status ok';
-      } catch {
+      } else {
         status.textContent = 'Copy failed — select and copy the URL above manually.';
         status.className = 'status err';
       }
