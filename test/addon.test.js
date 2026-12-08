@@ -241,6 +241,7 @@ test('series catalog deduplication, multi-episode meta.videos, and tt meta fallb
   const deps = {
     fetchAllFeeds: async () => feed.items,
     fetchCinemetaFull: async (type, id) => ({ id, type, name: 'Proxied Show', videos: [{ id: `${id}:1:1`, season: 1, episode: 1 }] }),
+    searchCinemeta: async () => null,
   };
 
   const cat = await getCatalog(config, { type: 'series', id: 'rss-series', extra: {} }, deps);

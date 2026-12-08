@@ -7,6 +7,7 @@ function withDefaultDeps(deps = {}) {
     fetchAllFeeds: deps.fetchAllFeeds || fetchAllFeeds,
     fetchCinemeta: deps.fetchCinemeta || fetchCinemeta,
     fetchCinemetaFull: deps.fetchCinemetaFull,
+    searchCinemeta: deps.searchCinemeta,
   };
 }
 

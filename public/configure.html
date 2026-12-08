@@ -184,6 +184,7 @@
       margin-top: 12px;
     }
     .manifest-preview {
+      width: 100%;
       margin-top: 12px;
       background: #090b10;
       border: 1px solid var(--border);
@@ -192,6 +193,8 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.82rem;
       color: var(--success);
+      resize: none;
+      outline: none;
       word-break: break-all;
     }
     .status {
@@ -263,7 +266,7 @@
       <p style="margin: 0 0 8px; color: var(--muted); font-size: 0.9rem;">
         In <strong>Stremio</strong>, click <em>Install in Stremio</em>. In <strong>Nuvio</strong> (or Stremio Web), copy the Manifest URL and paste it into the Addons manager.
       </p>
-      <div class="manifest-preview" id="manifestUrlBox"></div>
+      <textarea class="manifest-preview" id="manifestUrlBox" readonly rows="3" onclick="this.select()"></textarea>
       <div class="install-box">
         <a id="stremioInstallLink" href="#" style="text-decoration: none;">
           <button class="btn-primary" type="button">Install in Stremio</button>
@@ -354,7 +357,7 @@
       const encoded = getEncodedConfig();
       const manifestUrl = `${window.location.origin}/${encoded}/manifest.json`;
       const stremioUrl = `stremio://${window.location.host}/${encoded}/manifest.json`;
-      document.getElementById('manifestUrlBox').textContent = manifestUrl;
+      document.getElementById('manifestUrlBox').value = manifestUrl;
       document.getElementById('stremioInstallLink').href = stremioUrl;
     }
 
@@ -485,36 +488,9 @@
     document.getElementById('cacheTtl').addEventListener('input', updateInstallLinks);
     document.getElementById('externalFallback').addEventListener('change', updateInstallLinks);
 
-    function fallbackCopyText(text) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.top = '0';
-      ta.style.left = '0';
-      ta.style.width = '2em';
-      ta.style.height = '2em';
-      ta.style.padding = '0';
-      ta.style.border = 'none';
-      ta.style.outline = 'none';
-      ta.style.boxShadow = 'none';
-      ta.style.background = 'transparent';
-      ta.style.opacity = '0.01';
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      ta.setSelectionRange(0, text.length);
-      let ok = false;
-      try {
-        ok = document.execCommand('copy');
-      } catch {
-        ok = false;
-      }
-      document.body.removeChild(ta);
-      return ok;
-    }
-
     document.getElementById('copyBtn').addEventListener('click', async () => {
-      const url = document.getElementById('manifestUrlBox').textContent;
+      const box = document.getElementById('manifestUrlBox');
+      const url = box.value;
       const status = document.getElementById('copyStatus');
       let copied = false;
       if (navigator.clipboard && window.isSecureContext) {
@@ -525,15 +501,22 @@
           copied = false;
         }
       }
+      box.focus();
+      box.select();
+      box.setSelectionRange(0, url.length);
       if (!copied) {
-        copied = fallbackCopyText(url);
+        try {
+          copied = document.execCommand('copy');
+        } catch {
+          copied = false;
+        }
       }
       if (copied) {
         status.textContent = 'Manifest URL copied to clipboard!';
         status.className = 'status ok';
       } else {
-        status.textContent = 'Copy failed — select and copy the URL above manually.';
-        status.className = 'status err';
+        status.textContent = 'URL selected above — press Ctrl+C (or tap Copy) to copy.';
+        status.className = 'status ok';
       }
     });
 

@@ -139,8 +139,20 @@ async function getCatalog(config, { type, id, extra = {} }, deps = {}) {
   const skip = Math.max(0, Number(extra.skip) || 0);
   const page = filtered.slice(skip, skip + PAGE_SIZE);
 
-  const metas = page.map((item) => ({
-    id: item.imdbId || item.id,
+  const searchFn = deps.searchCinemeta || require('./cinemetaCore').searchCinemeta;
+  const resolvedIds = await Promise.all(
+    page.map(async (item) => {
+      if (item.imdbId) return item.imdbId;
+      if (item.cleanTitle) {
+        const found = await searchFn(type, item.cleanTitle);
+        if (found) return found;
+      }
+      return item.id;
+    })
+  );
+
+  const metas = page.map((item, i) => ({
+    id: resolvedIds[i],
     type,
     name: item.cleanTitle,
     poster: item.poster || undefined,
